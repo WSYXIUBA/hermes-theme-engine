@@ -11,41 +11,76 @@ import { jsx, jsxs } from 'react/jsx-runtime'
 //  · 文字对比度向纯黑/纯白插值；背景媒体自动识别图片/视频
 // ═══════════════════════════════════════════════════════════════
 
-const VERSION = 'v3.17'
+const VERSION = 'v4.0.0'
 const ID = 'theme-engine'
 
-// ── 分层定义：变量覆盖 + 模糊落点（选择器均来自宿主实际样式表）──
+// ── 分层定义 ──
+// 双通道，同一份参数：
+//   classic 通道  v0.23 及更早的壳：--ui-* / --dt-* 变量 + bg-(--ui-*) 工具类 + data-slot
+//   portal 通道   v1.0.0 起的 Redesign 壳：--portal-* token + .portal-* / data-page-surface 容器
+//                 + 官方 artwork 层（--artwork-*，本身不透明，是壁纸被挡的主因）
+// 选择器全部取自 1.0.0 源码（apps/desktop/src/app/redesign/*.css 与 portal-sidebar.css）。
 const LAYERS = [
-  { key: 'chat',     name: '对话区',   desc: '消息列表底色与代码卡片',  base: '--ui-bg-chrome',
+  { key: 'chat',     name: '对话区',   desc: '消息列表底色、舞台面纱与新建对话页',  base: '--ui-bg-chrome',
     vars: ['--ui-chat-surface-background'],
     classes: [],
-    blur: ['.bg-\\(--ui-chat-surface-background\\)', '.bg-\\(--ui-editor-surface-background\\):not([data-tree-group] *)'] },
-  { key: 'sidebar',  name: '左侧栏',   desc: '会话列表与左侧导航面板', base: '--ui-bg-sidebar',
+    blur: ['.bg-\\(--ui-chat-surface-background\\)', '.bg-\\(--ui-editor-surface-background\\):not([data-tree-group] *)'],
+    portal: {
+      vars: ['--portal-surface-stage', '--portal-surface-stage-veil', '--portal-surface-stage-veil-conversation'],
+      sels: ['[data-zone-body]'],
+      blur: ['[data-te-stage]'] } },
+  { key: 'sidebar',  name: '左侧栏',   desc: '会话列表、导航轨与页面导航列', base: '--ui-bg-sidebar',
     vars: ['--ui-sidebar-surface-background'],
     classes: [],
-    blur: ['.bg-\\(--ui-sidebar-surface-background\\):not(aside)', '[data-slot=sidebar]', '[data-tree-group] .bg-\\(--ui-editor-surface-background\\)'] },
+    blur: ['.bg-\\(--ui-sidebar-surface-background\\):not(aside)', '[data-slot=sidebar]', '[data-tree-group] .bg-\\(--ui-editor-surface-background\\)'],
+    portal: {
+      vars: ['--portal-sidebar-background', '--portal-sidebar-panel-background', '--portal-page-sidebar-background'],
+      sels: ['.portal-sidebar', '[data-page-surface] .page-sidebar-panel', '[data-page-surface] [data-tour=\'overlay-nav\']', '[data-slot=\'global-nav\']'],
+      blur: ['.portal-sidebar', '[data-page-surface] [data-tour=\'overlay-nav\']', '[data-slot=\'global-nav\']'] } },
   { key: 'rightbar', name: '右侧栏',   desc: '右侧文件树与资料面板', base: '--ui-bg-elevated',
     vars: [],
     classes: ['aside.bg-\\(--ui-sidebar-surface-background\\)'],
-    blur: ['aside.bg-\\(--ui-sidebar-surface-background\\)', '[data-slot=profile-rail]'] },
+    blur: ['aside.bg-\\(--ui-sidebar-surface-background\\)', '[data-slot=profile-rail]'],
+    portal: {
+      vars: ['--ui-editor-surface-background'],
+      sels: ['[data-pane-host]', '[data-tree-group] > [data-zone-body]'],
+      blur: ['[data-pane-host]'] } },
   { key: 'composer', name: '输入区',   desc: '底部输入框与 HUD 玻璃带', base: '--ui-bg-elevated',
     vars: ['--dt-card'],
     classes: [],
-    blur: ['[data-slot=composer-surface]', '[data-hud-glass]'] },
+    blur: ['[data-slot=composer-surface]', '[data-hud-glass]'],
+    portal: {
+      vars: ['--portal-composer-fill'],
+      sels: ['[data-room-composer-surface]', '[data-portal-composer]', '[data-slot=\'composer-status-stack\'] > div', '[data-hud-shell]'],
+      blur: ['[data-room-composer-surface]', '[data-portal-composer]', '[data-hud-glass]'] } },
   { key: 'bubble',   name: '消息气泡', desc: '对话气泡、卡片与各类小弹窗', base: '--ui-bg-elevated',
     vars: ['--ui-chat-bubble-background', '--ui-card', '--ui-widget-surface-background'],
     classes: ['.bg-\\(--ui-bg-elevated\\)'],
-    blur: ['.bg-\\(--ui-chat-bubble-background\\)', '.bg-\\(--dt-user-bubble\\)', '.bg-\\(--ui-card\\)', '.bg-\\(--ui-widget-surface-background\\)', '.bg-\\(--ui-bg-elevated\\)'] },
-  { key: 'settings', name: '设置界面', desc: '软件设置等全屏浮层卡片与看板等非聊天页面', base: '--ui-bg-elevated',
+    blur: ['.bg-\\(--ui-chat-bubble-background\\)', '.bg-\\(--dt-user-bubble\\)', '.bg-\\(--ui-card\\)', '.bg-\\(--ui-widget-surface-background\\)', '.bg-\\(--ui-bg-elevated\\)'],
+    portal: {
+      vars: ['--portal-surface-card', '--ui-chat-bubble-background', '--portal-agent-card-fill'],
+      sels: ['.portal-card', '[data-te-card]'],
+      blur: ['.portal-card'] } },
+  { key: 'settings', name: '设置界面', desc: '设置/连接/智能体等整页画布、卡片与侧栏', base: '--ui-bg-elevated',
     vars: [],
     classes: [],
-    blur: ['[data-overlay-surface] .bg-\\(--ui-chat-surface-background\\)', '[data-overlay-surface] .bg-\\(--ui-sidebar-surface-background\\)'] },
+    blur: ['[data-overlay-surface] .bg-\\(--ui-chat-surface-background\\)', '[data-overlay-surface] .bg-\\(--ui-sidebar-surface-background\\)'],
+    portal: {
+      vars: ['--portal-page-background', '--portal-settings-card', '--portal-surface-collection', '--portal-surface-canvas'],
+      sels: ['[data-page-surface]', '[data-overlay-surface]'],
+      blur: ['[data-page-surface]'] } },
   { key: 'terminal', name: '终端',     desc: '内嵌终端底色',           base: '--ui-bg-chrome',
     vars: ['--ui-terminal-surface-background'],
     classes: [],
-    blur: ['.bg-\\(--ui-terminal-surface-background\\)'] },
-  { key: 'dialog',   name: '对话框',   desc: '模态弹窗与时间线气泡',   base: '--ui-bg-elevated', slots: 'dialog' },
-  { key: 'pop',      name: '菜单浮层', desc: '右键菜单、下拉与选择器', base: '--ui-bg-elevated', slots: 'pop' },
+    blur: ['.bg-\\(--ui-terminal-surface-background\\)'],
+    portal: {
+      vars: ['--ui-terminal-surface-background'],
+      sels: ['.portal-terminal-surface', '[data-slot=\'terminal-surface\']'],
+      blur: [] } },
+  { key: 'dialog',   name: '对话框',   desc: '模态弹窗与时间线气泡',   base: '--ui-bg-elevated', slots: 'dialog',
+    portal: { vars: ['--portal-surface-elevated'], sels: ['[data-slot=dialog-content]', '[role=dialog]'], blur: ['[data-slot=dialog-content]'] } },
+  { key: 'pop',      name: '菜单浮层', desc: '右键菜单、下拉与选择器', base: '--ui-bg-elevated', slots: 'pop',
+    portal: { vars: ['--portal-surface-floating'], sels: ['[data-slot=dropdown-menu-content]', '[data-slot=select-content]', '[data-slot=popover-content]'], blur: ['[data-slot=dropdown-menu-content]', '[data-slot=select-content]', '[data-slot=popover-content]'] } },
 ]
 const LAYER_MAP = Object.fromEntries(LAYERS.map(l => [l.key, l]))
 
@@ -149,9 +184,15 @@ function normalize(raw) {
 
 function loadConfig(ctx) {
   try {
-    const raw = ctx.storage.get('config', null)
-    if (raw) return normalize(JSON.parse(raw))
-  } catch {}
+    const raw0 = ctx.storage.get('config', null)
+    let raw = raw0
+    if (typeof raw === 'string') { try { raw = JSON.parse(raw) } catch { raw = null } }
+    if (raw && typeof raw === 'object') {
+      const n = normalize(raw)
+      return n
+    }
+  } catch (e) {
+  }
   return defaults()
 }
 function saveConfig(ctx, cfg) {
@@ -193,8 +234,19 @@ function toFileUrl(p) {
 // ═══════════════════════════════════════════════════════════════
 //  运行时：样式注入 / 背景媒体层
 // ═══════════════════════════════════════════════════════════════
-let styleEl = null, mediaWrap = null, curMedia = null, overlayEl = null
+let styleEl = null, mediaWrap = null, curMedia = null, overlayEl = null, baseEl = null
 let objectUrl = null, curCfg = null, errNotified = false
+
+// 底衬：1.0.0 的 portal 壳把 window 底色画在 body 上，我们把它归零后，透出来的是 Electron
+// 窗口自己的白底（不是壁纸）。所以壁纸层下面先垫一层主题底色，任何「全透」容器背后都是主题色。
+function ensureBase() {
+  if (baseEl && baseEl.isConnected) return baseEl
+  baseEl = document.createElement('div')
+  baseEl.id = 'te-base'
+  baseEl.style.cssText = 'position:fixed;inset:0;z-index:-2147483640;pointer-events:none;'
+  ;(document.body.firstChild ? document.body.insertBefore(baseEl, document.body.firstChild) : document.body.appendChild(baseEl))
+  return baseEl
+}
 
 function ensureStyle() {
   if (!styleEl) {
@@ -290,14 +342,37 @@ function flashLayer(key) {
 }
 
 // ── 壁纸持久化：文件本体存 IndexedDB，跨重启恢复（blob: 地址重启必失效）──
-function idb() {
+function idb(ms) {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('theme-engine', 1)
+    let settled = false
+    const timer = setTimeout(() => { if (!settled) { settled = true; rej(new Error('idb-open-timeout')) } }, ms || 4000)
+    let r
+    try { r = indexedDB.open('theme-engine', 1) } catch (e) { clearTimeout(timer); rej(e); return }
     r.onupgradeneeded = () => { try { r.result.createObjectStore('kv') } catch {} }
-    r.onsuccess = () => res(r.result)
-    r.onerror = () => rej(r.error)
+    r.onsuccess = () => { if (settled) return; settled = true; clearTimeout(timer); res(r.result) }
+    r.onerror = () => { if (settled) return; settled = true; clearTimeout(timer); rej(r.error) }
+    r.onblocked = () => { if (settled) return; settled = true; clearTimeout(timer); rej(new Error('idb-blocked')) }
   })
 }
+
+// 探针：真做一次小写入，判断「存储可用」而不是「能打开」
+async function probeIdb() {
+  try {
+    const db = await idb(3000)
+    await new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('idb-write-timeout')), 3000)
+      const tx = db.transaction('kv', 'readwrite')
+      tx.objectStore('kv').put(1, '__te_probe__')
+      tx.oncomplete = () => { clearTimeout(t); res(true) }
+      tx.onerror = () => { clearTimeout(t); rej(tx.error) }
+      tx.onabort = () => { clearTimeout(t); rej(new Error('idb-abort')) }
+    })
+    return true
+  } catch (e) {
+    return false
+  }
+}
+
 async function idbSet(k, v) {
   const db = await idb()
   return new Promise((res, rej) => {
@@ -329,7 +404,7 @@ async function idbDel(k) {
 // ── 兜底扫描：视口内 ≥72% 面积且背景接近不透明的大块元素自动透明化。
 //    有些页面用内联样式或未知类画整页底色，选择器穷举不现实，这里按几何+透明度判定。
 //    这些整页背景（软件设置、看板等）统一跟随「设置界面」分区。
-let autoFlatEl = null, scanObs = null, scanTimer = 0, lastScan = 0, lastPageMode = null
+let autoFlatEl = null, scanTimer = 0, scanTimer2 = 0, lastScan = 0, lastPageMode = null
 function settingsStyleOf(cfg) {
   if (!cfg) return { alpha: 0, blur: 0 }
   if (cfg.layerMode === 'global') return { alpha: cfg.globalAlpha, blur: cfg.glassBlur }
@@ -355,9 +430,15 @@ function scanFlatSurfaces() {
   const h = location.hash || ''
   const chatHash = h === '' || h === '#' || h === '#/'
   const vis = el => !!(el && el.getClientRects().length > 0)
-  const visComposer = vis(document.querySelector('[data-slot=composer-root]')) || vis(document.querySelector('[data-slot=composer-rich-input]'))
+  // v1.0.0 壳：整页路由渲染在 [data-page-surface]（浮层再加 [data-overlay-surface]），
+  // 输入区改用 [data-room-composer-surface] / [data-portal-composer]；旧选择器保留兜底
+  const visComposer = vis(document.querySelector('[data-room-composer-surface]'))
+    || vis(document.querySelector('[data-portal-composer]'))
+    || vis(document.querySelector('[data-slot=composer-root]'))
+    || vis(document.querySelector('[data-slot=composer-rich-input]'))
   const visViewport = vis(document.querySelector('[data-slot=aui_thread-viewport]'))
-  const onChat = visComposer || (chatHash && visViewport)
+  const visPage = vis(document.querySelector('[data-page-surface]')) || vis(document.querySelector('[data-overlay-surface]'))
+  const onChat = !visPage && (visComposer || (chatHash && visViewport))
   if (lastPageMode === null || lastPageMode !== onChat) {
     lastPageMode = onChat
     try { console.log('[te] 页面判定:', onChat ? '聊天页' : '非聊天页', 'hash:', h || '(空)') } catch {}
@@ -372,13 +453,23 @@ function scanFlatSurfaces() {
   const need = vw * vh * 0.40
   const skipSel = 'video,img,canvas,iframe,svg,embed,object,.xterm,[data-te-flat-skip]'
   const cands = []
+  // 已标记过的元素无条件保留：它们已经被我们改成半透明，按「不透明」判据会自我判死，
+  // 导致下一次扫描清空兜底样式、页面闪回不透明。
+  document.querySelectorAll('[data-te-auto]').forEach(el => {
+    if (!el.isConnected) { el.removeAttribute('data-te-auto'); return }
+    // 页面切走后这些块会隐藏/缩小，标记随之失效，不至于把别处的元素留在透明列表里
+    const rr = el.getBoundingClientRect()
+    if (rr.width * rr.height < need * 0.5) { el.removeAttribute('data-te-auto'); return }
+    cands.push(el)
+  })
   let seen = 0
   for (const el of document.body.querySelectorAll('*')) {
-    if (seen > 3000) break
+    if (seen > 1200) break
     seen++
     if (el.id === 'te-bg' || el.id === 'te-overlay' || el.id === 'te-flash') continue
     if (el.closest('#te-bg,#te-overlay')) continue
     if (el.matches(skipSel)) continue
+    if (el.hasAttribute('data-te-auto')) continue
     const r = el.getBoundingClientRect()
     if (r.width * r.height < need) continue
     const cs = getComputedStyle(el)
@@ -390,7 +481,9 @@ function scanFlatSurfaces() {
   if (!cands.length) { if (autoFlatEl) autoFlatEl.textContent = ''; recordReport(); return }
   if (!autoFlatEl) { autoFlatEl = document.createElement('style'); autoFlatEl.id = 'te-auto-flat'; document.head.appendChild(autoFlatEl) }
   const st = settingsStyleOf(curCfg)
-  const mix = `color-mix(in srgb, var(--ui-bg-elevated) ${st.alpha}%, transparent)`
+  // 色基用纯黑/纯白（宿主新壳的配方），不用 --ui-bg-elevated：1.0.0 里它不再是页面底色
+  const flatBase = document.documentElement.hasAttribute('data-te-dark') ? '#000' : '#fff'
+  const mix = `color-mix(in srgb, ${flatBase} ${st.alpha}%, transparent)`
   const bf = st.blur > 0
     ? `-webkit-backdrop-filter:blur(${st.blur}px)!important;backdrop-filter:blur(${st.blur}px)!important;` : ''
   // background 简写连背景图/渐变一起替换；双属性选择器保证压过应用侧任何同类规则
@@ -401,19 +494,52 @@ function scanFlatSurfaces() {
   autoFlatEl.textContent = rules.join('\n')
   recordReport()
 }
+function pageModeNow() {
+  const vis = el => !!(el && el.getClientRects().length > 0)
+  const h = location.hash || ''
+  const chatHash = h === '' || h === '#' || h === '#/'
+  const visComposer = vis(document.querySelector('[data-room-composer-surface]'))
+    || vis(document.querySelector('[data-portal-composer]'))
+    || vis(document.querySelector('[data-slot=composer-root]'))
+    || vis(document.querySelector('[data-slot=composer-rich-input]'))
+  const visViewport = vis(document.querySelector('[data-slot=aui_thread-viewport]'))
+  const visPage = vis(document.querySelector('[data-page-surface]')) || vis(document.querySelector('[data-overlay-surface]'))
+  return !visPage && (visComposer || (chatHash && visViewport))
+}
+function runScan() {
+  if (Date.now() - lastScan < 800) { scheduleScan(900); return }
+  const go = () => { try { scanFlatSurfaces() } catch {} }
+  if (typeof requestIdleCallback === 'function') {
+    try { requestIdleCallback(go, { timeout: 900 }); return } catch {}
+  }
+  go()
+}
 function scheduleScan(delay) {
   clearTimeout(scanTimer)
-  scanTimer = setTimeout(() => {
-    if (Date.now() - lastScan < 800) { scheduleScan(900); return }
-    try { scanFlatSurfaces() } catch {}
-  }, delay || 650)
+  scanTimer = setTimeout(runScan, delay || 650)
+}
+// 页面形态变化时扫两次：立即一次抢在页面首帧，1s 后再补一次兜住晚挂载的整页底色
+function bumpScan() {
+  scheduleScan(80)
+  clearTimeout(scanTimer2)
+  scanTimer2 = setTimeout(runScan, 1000)
 }
 function startScanLoop() {
-  if (scanObs) return
-  scanObs = new MutationObserver(() => scheduleScan())
-  scanObs.observe(document.body, { childList: true, subtree: true })
-  window.addEventListener('resize', () => scheduleScan())
-  scheduleScan(1500)
+  if (teScanStarted) return
+  teScanStarted = true
+  ownListener(window, 'resize', () => scheduleScan(500))
+  ownListener(window, 'hashchange', bumpScan)
+  ownListener(window, 'popstate', bumpScan)
+  ownListener(document, 'visibilitychange', onVisibilityChange)
+  // 路由形态靠低频探针发现；不再监听 body 的 childList（流式输出会持续触发全量扫描）
+  ownTimer(() => {
+    try {
+      if (!curCfg || !curCfg.enabled) return
+      const on = pageModeNow()
+      if (lastPageMode !== on) { lastPageMode = on; bumpScan() }
+    } catch {}
+  }, 1200)
+  bumpScan()
 }
 
 // ── 界面结构快照（排查用）：列出当前页面所有可见的带背景大元素，
@@ -510,6 +636,16 @@ function apply(cfg, dark) {
   } else {
     for (const a of ['data-hermes-glass', 'data-hermes-glass-on', 'data-te-glass', 'data-te-v'])
       document.documentElement.removeAttribute(a)
+  }
+
+  // ── 底衬（portal 壳）：主题色垫在壁纸层下面，避免透出 Electron 的白窗口底 ──
+  const isPortal = document.documentElement.getAttribute('data-shell') === 'portal'
+  if (effGlass && isPortal) {
+    const b = ensureBase()
+    b.style.display = ''
+    b.style.background = 'var(--portal-skin-window, var(--theme-background-seed, #12121a))'
+  } else if (baseEl) {
+    baseEl.style.display = 'none'
   }
 
   // ── 背景媒体层 ──
@@ -627,6 +763,52 @@ function apply(cfg, dark) {
       parts.push(`${sel}{-webkit-backdrop-filter:blur(${a.blur}px)${satStr}!important;backdrop-filter:blur(${a.blur}px)${satStr}!important;}`)
     }
 
+    // ── portal 通道：v1.0.0 起的 Redesign 壳 ──
+    // 新壳的背景不是一条 --ui-* 变量，而是宿主的 artwork 层：--artwork-paint = 面纱 + 装饰图 +
+    // 画布底色，每个 painter 都用 background-attachment:fixed 自绘一层（源码明说不透明）。所以壁纸
+    // 要透出来必须两步：先把装饰图 / 噪点纹理 / 画布底色归零，再把 --portal-* 各角色换成按分区
+    // alpha 计算的半透明色；不靠 token 的容器（导航轨、页面画布、标题带）直接覆盖。
+    // 色基取纯黑 / 纯白（宿主自己的配方是 black 85% + tint），不用 --ui-base —— 那是前景色，
+    // 深色主题下是近白，做底会翻白。
+    {
+      const base = dark ? 'var(--portal-raw-black)' : 'var(--portal-raw-pure-white)'
+      const mixOf = al => `color-mix(in srgb, ${base} ${al}%, transparent)`
+      parts.push(':root[data-te-glass][data-te-v]{'
+        + '--portal-surface-canvas:transparent!important;'
+        + '--artwork-image:linear-gradient(transparent)!important;'
+        + '--artwork-over:linear-gradient(transparent)!important;'
+        + '--artwork-panel-noise:linear-gradient(transparent)!important;'
+        + '--artwork-stage-noise:linear-gradient(transparent)!important;}')
+      for (const l of LAYERS) {
+        const a = alphaOf(l.key)
+        if (!a || !l.portal) continue
+        // 1.0.0 壳的窗口底色被我们归零、改由分区自己上色，v3 时代为「叠在宿主底色上」调的
+        // 低不透明度在这里会显得全透（文字压在壁纸上）。这里做一次统一补偿：×2.5，下限 10%，
+        // 上限 92%（浮层类保持实色感）。
+        const boosted = Math.min(92, Math.max(10, Math.round(a.alpha * 2.5)))
+        const mix = mixOf(boosted)
+        for (const v of l.portal.vars || []) {
+          parts.push(`:root[data-te-glass][data-te-v]{${v}:${mix}!important;}`)
+        }
+        for (const s of (l.portal.sels || [])) {
+          parts.push(`:root[data-te-glass][data-te-v] ${s}{background:${mix}!important;}`)
+        }
+        if (a.blur > 0 && (l.portal.blur || []).length) {
+          const sel = l.portal.blur.map(s => `:root[data-te-glass][data-te-v] ${s}`).join(',')
+          parts.push(`${sel}{-webkit-backdrop-filter:blur(${a.blur}px)${satStr}!important;backdrop-filter:blur(${a.blur}px)${satStr}!important;}`)
+        }
+      }
+      // 舞台面纱（宿主的 --artwork-veil）跟随对话区，比容器更透一档，否则对话页总是实底
+      const ch = alphaOf('chat')
+      if (ch) {
+        const cb = Math.min(92, Math.max(10, Math.round(ch.alpha * 2.5)))
+        parts.push(`:root[data-te-glass][data-te-v]{--artwork-veil:${mixOf(Math.max(3, Math.round(cb * 0.55)))}!important;}`)
+      }
+      // 页面画布、标题带、状态栏吃的是 canvas：显式透明，别让任何一层把它们重新涂实
+      parts.push(':root[data-te-glass][data-te-v] [data-page-surface]{background:transparent!important;}')
+      parts.push(':root[data-te-glass][data-te-v] :is([data-slot=\'page-toolbar\'], [data-slot=\'page-sticky-row\'], [data-slot=\'statusbar\'], [data-slot=\'page-tabs\']){background-color:transparent!important;}')
+    }
+
     // 对话框 / 浮层：直接覆盖背景（宿主规则带 !important，需同级反制）
     const dlg = alphaOf('dialog')
     if (dlg) {
@@ -699,7 +881,7 @@ function effGlassOn(cfg) {
 }
 function startWatchdog() {
   if (watchdogTimer) return
-  watchdogTimer = setInterval(() => {
+  watchdogTimer = ownTimer(() => {
     if (!curCfg || !curCfg.enabled) return
     const styleLost = styleEl && !styleEl.isConnected
     const mediaLost = mediaWrap && !mediaWrap.isConnected
@@ -710,9 +892,10 @@ function startWatchdog() {
     }
   }, 3000)
   // 属性哨兵：应用的 translucency store 会响应式地 toggleAttribute('data-hermes-glass'…)，
-  // 顺带可能摘掉我们挂在 <html> 上的标记（切会话/开关浮层时触发）——被摘立即补回
+  // 顺带可能摘掉我们挂在 <html> 上的标记（切会话/开关浮层时触发）——被摘立即补回。
+  // 只盯应用会动的那几个属性，避免自己写 data-te-* 把哨兵自己叫醒
   if (!attrObs) {
-    attrObs = new MutationObserver(() => {
+    attrObs = ownObserver(new MutationObserver(() => {
       if (!curCfg || !effGlassOn(curCfg)) return
       if (!document.documentElement.hasAttribute('data-te-glass')) {
         clearTimeout(attrReapplyTimer)
@@ -724,17 +907,17 @@ function startWatchdog() {
           } catch {}
         }, 250)
       }
-    })
-    attrObs.observe(document.documentElement, { attributes: true })
+    }))
+    attrObs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-hermes-glass', 'data-hermes-glass-on'] })
   }
 }
 
 // ── 后台省电：窗口隐藏时暂停视频 ──
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    if (!curMedia || curMedia.tagName !== 'VIDEO' || !curCfg || !curCfg.pauseHidden) return
+function onVisibilityChange() {
+  if (curMedia && curMedia.tagName === 'VIDEO' && curCfg && curCfg.pauseHidden) {
     try { document.hidden ? curMedia.pause() : curMedia.play().catch(() => {}) } catch {}
-  })
+  }
+  if (!document.hidden) bumpScan()
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -866,6 +1049,12 @@ function SettingsPage({ ctx }) {
         // 文件本体存入 IndexedDB：重启 / 页面重载后自动恢复
         let stored = false
         try { await idbSet('wallpaper', { blob: f, name: f.name, kind }); stored = true } catch {}
+        if (!stored) {
+          // 写不进存档就什么都不改：保住当前正在用的壁纸
+          try { console.error('[te] idbSet 失败：本次不做任何改动') } catch {}
+          try { host.notify({ kind: 'error', message: '存档失败：IndexedDB 写不进去，已放弃本次操作（当前壁纸未改动）。请改用「选路径…」。' }) } catch {}
+          return
+        }
         if (objectUrl) { try { URL.revokeObjectURL(objectUrl) } catch {} }
         objectUrl = URL.createObjectURL(f)
         setCfg(p => {
@@ -877,13 +1066,26 @@ function SettingsPage({ ctx }) {
           saveConfig(ctx, n); return n
         })
         setSavedFlash(true)
-        if (!stored) {
-          try { host.notify({ kind: 'info', message: '壁纸存档失败（存储不可用），本次有效但重启后需重选' }) } catch {}
-        }
       }
       fileRef.current = inp
     }
     fileRef.current.click()
+  }, [ctx])
+
+  // 走宿主原生文件对话框，只记路径：不把视频本体塞进 IndexedDB（大视频会卡住/超时）
+  const pickPath = useCallback(async () => {
+    const pick = ctx.os && ctx.os.pickOpenPath
+    if (!pick) { try { host.notify({ kind: 'info', message: '当前宿主不支持选路径，请用「选择文件」' }) } catch {} ; return }
+    let pth = null
+    try { pth = await pick({ title: '选择壁纸' }) } catch {}
+    if (!pth) return
+    if (objectUrl) { try { URL.revokeObjectURL(objectUrl) } catch {} ; objectUrl = null }
+    setMediaError('')
+    setCfg(p => {
+      const n = { ...p, mediaPath: pth, mediaName: pth.split(/[\/]/).pop(), mediaKind: sniffKind(pth) || 'image', mediaStore: false, bgOn: true }
+      saveConfig(ctx, n); return n
+    })
+    setSavedFlash(true)
   }, [ctx])
 
   const clearMedia = useCallback(() => {
@@ -929,7 +1131,7 @@ function SettingsPage({ ctx }) {
   const detected = cfg.mediaStore ? cfg.mediaKind : sniffKind(cfg.mediaPath)
   const kindLabel = (cfg.mediaStore ? !!cfg.mediaName : !!cfg.mediaPath)
     ? (detected === 'video' ? '视频' : detected === 'image' ? '图片' : '按图片处理') : ''
-  const mediaLabel = cfg.mediaName || (cfg.mediaPath ? String(cfg.mediaPath).split(/[\\/]/).pop() : '未设置')
+  const mediaLabel = (cfg.mediaPath ? String(cfg.mediaPath).split(/[\/]/).pop() : '') || (cfg.mediaName ? String(cfg.mediaName).split(/[\/]/).pop() : '') || '未设置'
 
   const statusChips = jsxs('div', { className: 'flex items-center gap-1.5',
     children: [
@@ -1036,6 +1238,7 @@ function SettingsPage({ ctx }) {
                             kindLabel && jsx(Badge, { children: kindLabel }),
                             cfg.mediaStore && jsx(Badge, { children: '已存档' }),
                             (cfg.mediaPath || cfg.mediaStore) && jsx(Button, { onClick: clearMedia, variant: 'ghost', className: 'h-7 text-xs', children: '清除' }),
+                            jsx(Button, { onClick: pickPath, variant: 'ghost', className: 'h-7 text-xs', children: '选路径…' }),
                             jsx(Button, { onClick: pickFile, className: 'h-7 text-xs', children: '选择文件…' })
                           ] })
                       ] }),
@@ -1155,19 +1358,32 @@ let _ctx = null
 async function restoreStoredWallpaper(ctx) {
   const cfg = loadConfig(ctx)
   if (!cfg.mediaStore) { apply(cfg, detectDark()); return }
+  // 先判断存储到底能不能写：不能写就别指望读，直接切路径模式
+  const usable = await probeIdb()
+  if (!usable) {
+    // 存储不可用：只改内存让界面回到无壁纸状态，绝不写盘
+    try { console.error('[te] IndexedDB 不可用：存档壁纸读不出来（配置未改动）') } catch {}
+    cfg.mediaStore = false
+    apply(cfg, detectDark())
+    try { host.notify({ kind: 'error', message: 'IndexedDB 不可用，存档壁纸读不出来。请用「选路径…」直接指定视频文件。' }) } catch {}
+    return
+  }
   try {
-    const rec = await idbGet('wallpaper')
+    const rec = await Promise.race([
+      idbGet('wallpaper'),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('idb-timeout: IndexedDB 8 秒无响应')), 8000)),
+    ])
     if (!rec || !rec.blob) throw new Error('empty')
     if (objectUrl) { try { URL.revokeObjectURL(objectUrl) } catch {} }
     objectUrl = URL.createObjectURL(rec.blob)
     if (rec.kind) cfg.mediaKind = rec.kind
     if (rec.name && !cfg.mediaName) cfg.mediaName = rec.name
     apply(cfg, detectDark())
-  } catch {
+  } catch (e) {
+    // 只改内存，不写盘：读不出来不应该把用户的壁纸设置抹掉
     cfg.mediaStore = false
-    saveConfig(ctx, cfg)
     apply(cfg, detectDark())
-    try { host.notify({ kind: 'info', message: '存档壁纸读取失败，请到主题引擎重新选择' }) } catch {}
+    try { host.notify({ kind: 'error', message: '存档壁纸读不出来（IndexedDB 无响应）。请到「背景媒体」点「选路径…」直接指向视频文件，这次不会改动你的配置。' }) } catch {}
   }
 }
 
@@ -1189,6 +1405,86 @@ function quickToggle(key) {
   try { host.notify({ kind: 'success', message: `${label}已${n[key] ? '开启' : '关闭'}` }) } catch {}
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  生命周期：热重载只重新执行模块，不会撤销上一次留下的节点 / 定时器 / 观察器
+//  （模块级变量会重新变回 null，旧对象仍连着页面还在跑）。
+//  所有副作用都登记进 teDisposers，由 host 的 disposer 或下一次 register 统一回收，
+//  重载 N 次仍只有一个壁纸层、一份样式表、一套定时器。
+// ═══════════════════════════════════════════════════════════════
+let teDisposers = [], teScanStarted = false
+
+function ownDispose(fn) { teDisposers.push(fn) }
+function ownTimer(fn, ms) {
+  let h
+  if (_ctx && typeof _ctx.setInterval === 'function') {
+    try {
+      h = _ctx.setInterval(fn, ms)
+      ownDispose(() => { try { typeof _ctx.clearInterval === 'function' ? _ctx.clearInterval(h) : clearInterval(h) } catch {} })
+      return h
+    } catch {}
+  }
+  h = setInterval(fn, ms)
+  ownDispose(() => { try { clearInterval(h) } catch {} })
+  return h
+}
+function ownListener(target, type, fn, opts) {
+  target.addEventListener(type, fn, opts)
+  ownDispose(() => { try { target.removeEventListener(type, fn, opts) } catch {} })
+}
+function ownObserver(obs) {
+  ownDispose(() => { try { obs.disconnect() } catch {} })
+  return obs
+}
+
+function teardown() {
+  while (teDisposers.length) { const d = teDisposers.pop(); try { d() } catch {} }
+  teScanStarted = false
+  clearTimeout(scanTimer); clearTimeout(scanTimer2); clearTimeout(attrReapplyTimer); clearTimeout(flashTimer)
+  scanTimer = 0; scanTimer2 = 0; attrReapplyTimer = 0; flashTimer = 0
+  if (watchdogTimer) { try { clearInterval(watchdogTimer) } catch {}; watchdogTimer = 0 }
+  if (attrObs) { try { attrObs.disconnect() } catch {}; attrObs = null }
+  // 视频必须先停 + 卸源：脱离文档的 <video autoplay loop> 仍会继续解码
+  try {
+    document.querySelectorAll('#te-bg video').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load() } catch {} })
+  } catch {}
+  destroyMedia()
+  if (objectUrl) { try { URL.revokeObjectURL(objectUrl) } catch {}; objectUrl = null }
+  for (const id of ['te-css', 'te-auto-flat', 'te-flash', 'te-base']) {
+    const n = document.getElementById(id); if (n) n.remove()
+  }
+  styleEl = null; autoFlatEl = null; flashEl = null; baseEl = null
+  try { document.querySelectorAll('[data-te-auto]').forEach(el => el.removeAttribute('data-te-auto')) } catch {}
+  for (const a of ['data-hermes-glass', 'data-hermes-glass-on', 'data-te-glass', 'data-te-v', 'data-te-dark', 'data-te-page', 'data-te-outline']) {
+    try { document.documentElement.removeAttribute(a) } catch {}
+  }
+  curCfg = null; lastPageMode = null; lastScan = 0; errNotified = false
+}
+
+// 注册前清一次残留（旧版本没有 disposer，可能留下重复节点与播放中的视频）
+function tePurge() {
+  try {
+    document.querySelectorAll('#te-bg video').forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load() } catch {} })
+    for (const sel of ['#te-bg', '#te-overlay', '#te-auto-flat', '#te-css', '#te-flash', '#te-base']) {
+      document.querySelectorAll(sel).forEach(n => n.remove())
+    }
+    document.querySelectorAll('[data-te-auto]').forEach(el => el.removeAttribute('data-te-auto'))
+  } catch {}
+  styleEl = null; mediaWrap = null; curMedia = null; overlayEl = null; autoFlatEl = null; flashEl = null; baseEl = null
+}
+
+// 跨实例回收点：模块重载后新实例看不到旧实例的变量，只有挂在 window 上的登记表能互相找到。
+// 新实例注册时先把上一实例的 teardown 调掉（定时器/观察器/视频一起收），不依赖 host 是否支持 disposer。
+const TE_REG_KEY = '__themeEngineTeardowns'
+function teClaim() {
+  try {
+    const reg = window[TE_REG_KEY]
+    if (Array.isArray(reg)) {
+      while (reg.length) { const t = reg.pop(); try { t() } catch {} }
+    }
+    window[TE_REG_KEY] = [(typeof teardown === 'function') ? teardown : () => {}]
+  } catch {}
+}
+
 export default {
   id: ID,
   name: 'Theme Engine',
@@ -1196,6 +1492,10 @@ export default {
 
   register(ctx) {
     _ctx = ctx
+    // 重载前先把上一轮的定时器/观察器/节点收回；host 支持 disposer 时它会先替我们调一次
+    if (typeof ctx.onDispose === 'function') { try { ctx.onDispose(() => { try { teardown() } catch {} }) } catch {} }
+    try { teClaim() } catch {}
+    try { tePurge() } catch {}
     const cfg = loadConfig(ctx)
     apply(cfg, detectDark())
     restoreStoredWallpaper(ctx)
